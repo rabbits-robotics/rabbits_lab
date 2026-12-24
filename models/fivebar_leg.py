@@ -11,6 +11,7 @@ import pathlib
 import yaml
 
 CONFIG_PATH = pathlib.Path(__file__).resolve().parents[1] / "config" / "wheeled_biped.yaml"
+TIRE_PIECES = 32  # タイヤの見た目を作るカプセルの数
 GROUND_GEOM = '<geom name="ground" type="plane" size="0 0 1" contype="1" conaffinity="1"/>'
 
 
@@ -23,7 +24,8 @@ class FivebarLegParams:
     hip_spacing: float
     length_min: float
     length_max: float
-    ref_length: float  # 角度 0 での脚の長さ（股の中点 → 車輪の軸）
+    length_jump: float
+    ref_length: float  # 普段立つ長さ。角度 0 での脚の長さ（股の中点 → 車輪の軸）
     upper_mass: float
     lower_mass: float
     wheel_radius: float
@@ -82,6 +84,24 @@ def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "") -> s
     knee_x, knee_z = knee_offset(params, params.ref_length)
     (foot_x, _, foot_z), _ = loop_anchors(params)
     wheel_half = params.wheel_width / 2.0
+    # 接触用の形は楕円体。外周の丸みが、断面の半円と同じになる厚さにする。床に着くのは外周の近くだけなので、
+    # 実際の車輪より厚くてよい
+    contact_half = math.sqrt(params.wheel_radius * wheel_half)
+    # 重さと慣性は、同じ半径と幅の円柱とみなす
+    spin = params.wheel_mass * params.wheel_radius**2 / 2.0
+    tumble = params.wheel_mass * (3.0 * params.wheel_radius**2 + params.wheel_width**2) / 12.0
+    # 見た目は、短いカプセルを輪に並べて、丸いタイヤにする
+    rim = params.wheel_radius - wheel_half
+    corners = [
+        (rim * math.cos(2.0 * math.pi * k / TIRE_PIECES), rim * math.sin(2.0 * math.pi * k / TIRE_PIECES))
+        for k in range(TIRE_PIECES + 1)
+    ]
+    tire = "".join(
+        f"""
+            <geom name="{prefix}wheel_tire_{k}" type="capsule" size="{wheel_half}" rgba="0.25 0.25 0.28 1"
+                  fromto="{x0} 0 {z0} {x1} 0 {z1}"/>"""
+        for k, ((x0, z0), (x1, z1)) in enumerate(zip(corners, corners[1:]))
+    )
 
     def chain(side: str, sign: float, tip: str) -> str:
         return f"""
@@ -97,12 +117,13 @@ def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "") -> s
     wheel = f"""
           <body name="{prefix}wheel" pos="{-foot_x} 0 {foot_z}">
             <joint name="{prefix}wheel" type="hinge" axis="0 1 0" damping="0.001" armature="{params.wheel_armature}"/>
-            <geom type="cylinder" size="{params.wheel_radius} {wheel_half}" mass="{params.wheel_mass}"
+            <inertial pos="0 0 0" mass="{params.wheel_mass}" diaginertia="{tumble} {spin} {tumble}"/>
+            <geom type="ellipsoid" size="{params.wheel_radius} {params.wheel_radius} {contact_half}"
                   quat="0.7071068 0.7071068 0 0" contype="1" conaffinity="1"
                   priority="1" solref="{2.0 * timestep} 1"/>
-            <!-- 表示用。Newton の画面には、接触用の形が出ない。棒は、車輪の回転を見るため -->
-            <geom type="cylinder" size="{params.wheel_radius} {wheel_half * 0.5}" mass="0" quat="0.7071068 0.7071068 0 0"/>
-            <geom type="box" size="{params.wheel_radius * 0.9} {wheel_half * 0.6} 0.004" mass="0"/>
+            <!-- 表示用。Newton の画面には、接触用の形が出ない。中の板の棒は、車輪の回転を見るため -->{tire}
+            <geom type="cylinder" size="{rim} {wheel_half * 0.5}" quat="0.7071068 0.7071068 0 0" rgba="0.9 0.8 0.2 1"/>
+            <geom type="box" size="{rim} {wheel_half * 0.8} 0.004" rgba="0.9 0.3 0.3 1"/>
           </body>"""
     return chain("front", 1.0, "") + chain("rear", -1.0, wheel)
 

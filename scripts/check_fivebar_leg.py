@@ -32,7 +32,7 @@ def leg_length(params: fivebar_leg.FivebarLegParams, t: float) -> float:
     if t < 4.5:
         return params.length_min
     if t < 4.6:
-        return params.length_max
+        return params.length_jump
     return mid
 
 
