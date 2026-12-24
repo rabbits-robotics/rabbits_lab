@@ -18,13 +18,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from models import fivebar_leg
 
 CONTROL_DT = 0.01
-LENGTH_MIN = 0.090
-LENGTH_MAX = 0.170
 
 
-def leg_length(t: float) -> float:
+def leg_length(params: fivebar_leg.FivebarLegParams, t: float) -> float:
     """1 秒静止 → 2 秒間 1 Hz → 1 秒間 2 Hz で伸び縮み → 縮んで 0.5 秒待つ → 一気に伸ばして跳ぶ → 着地して待つ。"""
-    mid, amp = (LENGTH_MIN + LENGTH_MAX) / 2.0, (LENGTH_MAX - LENGTH_MIN) / 2.0
+    mid, amp = (params.length_min + params.length_max) / 2.0, (params.length_max - params.length_min) / 2.0
     if t < 1.0:
         return mid
     if t < 3.0:
@@ -32,9 +30,9 @@ def leg_length(t: float) -> float:
     if t < 4.0:
         return mid + amp * math.sin(4.0 * math.pi * (t - 3.0))
     if t < 4.5:
-        return LENGTH_MIN
+        return params.length_min
     if t < 4.6:
-        return LENGTH_MAX
+        return params.length_max
     return mid
 
 
@@ -127,13 +125,13 @@ def main():
     parser.add_argument("--worlds", type=int, nargs="+", default=[1, 1024, 4096])
     args = parser.parse_args()
 
-    params = fivebar_leg.FivebarLegParams()
+    params = fivebar_leg.load_params()
     substeps = round(CONTROL_DT / args.timestep)
     substeps += substeps % 2  # 状態の入れ替えを 1 周期で元に戻すため、偶数にする
     timestep = CONTROL_DT / substeps
     xml = fivebar_leg.build_mjcf(params, timestep)
     times = np.arange(0.0, 6.0, CONTROL_DT)
-    targets = [fivebar_leg.hip_angle(params, leg_length(t)) for t in times]
+    targets = [fivebar_leg.hip_angle(params, leg_length(params, t)) for t in times]
     print(f"刻み {timestep * 1e3:.2f} ms、制御 {CONTROL_DT * 1e3:.0f} ms、{times[-1] + CONTROL_DT:.1f} 秒間")
     print(f"股の角度の範囲 {min(targets):.2f}〜{max(targets):.2f} rad")
 

@@ -64,19 +64,23 @@ uv run --project ../IsaacLab python scripts/check_fivebar_leg.py
 
 ## モデル
 
-`models/fivebar_leg.py` にある。
+数値は `config/wheeled_biped.yaml`、形は `models/fivebar_leg.py` にある。
+
+`wheeled_biped.yaml` には、機体全体の寸法、重さ、モータの上限をまとめてある。**変えるときは、このファイルだけを直す**。シミュレーションも、メカ設計も、同じ値を元にする。
+
+`fivebar_leg.py` の中身は次のとおり。
 
 | 見るところ | 中身 |
 |---|---|
-| `FivebarLegParams` | 寸法、重さ、モータの上限。**変えるときは、ここの数値だけを直す** |
+| `FivebarLegParams`、`load_params` | YAML から読んだ、脚 1 本の数値 |
 | `knee_offset`、`hip_angle` | 脚の長さから、膝の位置と股の角度を計算する |
 | `build_mjcf` | 上の数値から、MJCF（MuJoCo のモデルの形式。XML）の文字列を作る |
 | `loop_anchors` | ずれを測る 2 点の位置 |
 
-リンクの長さを 1 つ変えると、膝の位置も、つなぎ目の座標も変わる。手で直すと間違えるので、数値から毎回作り直す形にしている。寸法が決まるまでは、この Python を元にする。
+リンクの長さを 1 つ変えると、膝の位置も、つなぎ目の座標も変わる。手で直すと間違えるので、数値から毎回作り直す形にしている。
 
 - 胴体は、縦のレールに載っていて、上下にしか動かない。**倒れないので、バランスはまだ扱っていない**
-- 数値は、どれも仮。`body_mass` は、全体 5 kg を 2 本の脚で支えるとした 2.5 kg
+- 数値は、どれも仮。脚 1 本が支える重さは、全体（`total_mass`）5 kg の半分の 2.5 kg
 - 股のモータは、目標の角度へ向かうバネのように働く（`hip_kp`、`hip_kd`）。力の上限が `hip_torque_max`
 
 ### 気をつけること
@@ -105,8 +109,8 @@ uv run --project ../IsaacLab python scripts/check_fivebar_leg.py
 ```
 刻み 1.00 ms、制御 10 ms、6.0 秒間
 股の角度の範囲 -0.58〜0.58 rad
-MuJoCo（CPU）: ずれ 最大 0.1448 mm、車輪の浮き 最大 207.0 mm、股のトルク 最大 10.00 Nm
-Newton（16 台）: ずれ 最大 0.1448 mm、車輪の浮き 最大 207.0 mm、CPU との車輪の高さの差 最大 0.00 mm、…
+MuJoCo（CPU）: ずれ 最大 0.1432 mm、車輪の浮き 最大 206.1 mm、股のトルク 最大 10.00 Nm
+Newton（16 台）: ずれ 最大 0.1432 mm、車輪の浮き 最大 206.1 mm、CPU との車輪の高さの差 最大 0.00 mm、…
 Newton  4096 台: 3.04 s、制御 809,182 回/s、物理 8,091,818 回/s、有限 True
 ```
 
@@ -125,13 +129,13 @@ Newton  4096 台: 3.04 s、制御 809,182 回/s、物理 8,091,818 回/s、有�
 - Newton の結果は、CPU の MuJoCo と合っている
 - 4096 台で 6 秒分が、3 秒ほどで終わる。学習に使える速さ
 
-**207 mm 跳んでいるのは、機体の性能ではない。** 股のトルクの上限を 10 Nm とゆるくしてあるため。どれだけのトルクが要るかは、これから調べる。
+**206 mm 跳んでいるのは、機体の性能ではない。** 股のトルクの上限を 10 Nm とゆるくしてあるため。どれだけのトルクが要るかは、これから調べる。
 
 途中で `linesearch iterations limit reached` という警告が何度か出る。計算の反復が上限に達したという意味で、この検証では、結果は CPU と合っている。
 
 ## 試してみる
 
-先に結果を予想してから動かす。2 と 3 は、`models/fivebar_leg.py` の数値を書き換える。終わったら `git restore models/fivebar_leg.py` で元に戻す。
+先に結果を予想してから動かす。2 と 3 は、`config/wheeled_biped.yaml` の数値を書き換える。終わったら `git restore config/wheeled_biped.yaml` で元に戻す。
 
 `--worlds 16` は、最後の速さの測定を 16 台だけにして、早く終わらせる指定。
 
@@ -146,7 +150,7 @@ uv run --project ../IsaacLab python scripts/check_fivebar_leg.py --worlds 16 --t
 <details>
 <summary>答え</summary>
 
-0.14 → 0.65 mm に増えた。車輪の浮きは 207.6 mm で、ほとんど変わらない。刻みは、速さと正確さの引き換えで決める。
+0.14 → 0.41 mm に増えた。車輪の浮きは 206.9 mm で、ほとんど変わらない。刻みは、速さと正確さの引き換えで決める。
 
 </details>
 
@@ -161,7 +165,7 @@ uv run --project ../IsaacLab python scripts/check_fivebar_leg.py --worlds 16
 <details>
 <summary>答え</summary>
 
-ずれは 0.14 → 2.36 mm に増え、車輪の浮きも 207 → 290 mm に増えた。CPU と Newton は、どちらも同じようにずれる。**2 つの計算が合っていても、モデルが正しいとは限らない。**
+ずれは 0.14 → 2.22 mm に増え、車輪の浮きも 206 → 286 mm に増えた。CPU と Newton は、どちらも同じようにずれる。**2 つの計算が合っていても、モデルが正しいとは限らない。**
 
 </details>
 
@@ -174,7 +178,7 @@ uv run --project ../IsaacLab python scripts/check_fivebar_leg.py --worlds 16
 
 | 股のトルクの上限 | 車輪の浮き |
 |---|---|
-| 10 Nm | 207 mm |
+| 10 Nm | 206 mm |
 | 3 Nm | 83 mm |
 | 2 Nm | 26 mm |
 

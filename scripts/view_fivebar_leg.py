@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--speed", type=float, default=1.0, help="再生の速さ。0.2 で 5 分の 1 のスロー")
     args = parser.parse_args()
 
-    params = fivebar_leg.FivebarLegParams()
+    params = fivebar_leg.load_params()
     leg = newton.ModelBuilder()
     newton.solvers.SolverMuJoCo.register_custom_attributes(leg)
     leg.add_mjcf(fivebar_leg.build_mjcf(params, TIMESTEP, ground=False), enable_self_collisions=False)
@@ -62,7 +62,7 @@ def main():
     while viewer.is_running():
         begin = time.perf_counter()
         if not viewer.is_paused():
-            angle = fivebar_leg.hip_angle(params, check_fivebar_leg.leg_length(t % CYCLE))
+            angle = fivebar_leg.hip_angle(params, check_fivebar_leg.leg_length(params, t % CYCLE))
             target_q[hips["front"]], target_q[hips["rear"]] = angle, -angle
             control.joint_target_q.assign(target_q)
             wp.capture_launch(capture.graph)
