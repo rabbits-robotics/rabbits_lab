@@ -20,3 +20,7 @@ rabbits_sim_ws/
 ├── IsaacLab/      外部のリポジトリ。v3.1.0 に固定し、中身は変えない
 └── rabbits_lab/   このリポジトリ
 ```
+
+## ライセンス
+
+MIT。[LICENSE](./LICENSE) を参照。
