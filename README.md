@@ -10,6 +10,7 @@
 |---|---|
 | [docs/01-setup.md](docs/01-setup.md) | Isaac Lab を入れて、GPU が使えることを確かめる |
 | [docs/02-cartpole.md](docs/02-cartpole.md) | 付属の見本（倒立振子）を学習させて、強化学習の流れをつかむ |
+| [docs/03-fivebar-leg.md](docs/03-fivebar-leg.md) | 倒立二輪の脚に使う 5 節リンクを動かし、正しく計算できるかを確かめる |
 
 ## フォルダ構成
 
