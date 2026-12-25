@@ -14,7 +14,7 @@ import numpy as np
 import scipy.linalg
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from models import fivebar_leg, power, wheeled_biped
+from models import drive, fivebar_leg, power, wheeled_biped
 
 GRAVITY = 9.81
 CONTROL_DT = 0.005  # 制御の周期 [s]
@@ -32,6 +32,7 @@ class Robot:
         self.data = mujoco.MjData(self.model)
         self.wheels = [self.data.body(f"{side}_wheel") for side in wheeled_biped.SIDES]
         self.meter = power.PowerMeter(self.model)
+        self.limits = drive.SpeedLimits(self.model)
         self.position_error = self.yaw_error = 0.0
         self.gains = {}
 
@@ -43,6 +44,7 @@ class Robot:
         key = round(length, 3)
         if key in self.gains:
             return self.gains[key]
+        self.limits.reset()
         data = mujoco.MjData(self.model)
         self.set_legs(data, (key, key))
         for _ in range(500):  # 脚を目標の長さにする。胴体は宙に固定しておく
@@ -102,15 +104,6 @@ class Robot:
                 joint = self.data.joint(f"{side}_{name}_hip")
                 target = joint.qpos[0] + (sign * torque + leg.hip_kd * joint.qvel[0]) / leg.hip_kp
                 self.data.actuator(f"{side}_{name}_hip").ctrl = target
-
-    def limit_leg_drive(self, torque):
-        """脚を動かしている向きの、股のトルクの上限を決める。動いている脚を止める向きは、下げない。"""
-        full = self.params.leg.hip_torque_max
-        for side in wheeled_biped.SIDES:
-            for name in ("front", "rear"):
-                joint = f"{side}_{name}_hip"
-                speed = self.data.joint(joint).qvel[0]
-                self.model.actuator(joint).forcerange = (-full, torque) if speed > 0.0 else (-torque, full)
 
     def roll(self):
         """横への傾き [rad]。右が下がる向きが正。"""
@@ -176,7 +169,7 @@ SCENES = (
 )
 START_PITCH = 0.15  # 始めの傾き [rad]
 LEG_SPEED = 0.10  # 脚の長さを変える速さ [m/s]
-JUMP_TORQUE = 5.5  # 踏み切るときの、股のモータ 1 つのトルク [Nm]
+JUMP_TORQUE = 7.0  # 踏み切るときの、股のモータ 1 つのトルク [Nm]
 LANDING_LENGTH = 0.115  # 着地の前に伸ばしておく長さ [m]。長すぎると、床に着くまでに伸ばしきれず、電力の山が出る
 AIR_TORQUE = 4.0  # 空中で脚を縮める、伸ばすときの、股のモータ 1 つのトルクの上限 [Nm]。電力の山を抑える
 JUMP_MARGIN = 0.004  # length_jump のこれだけ手前で押すのをやめる [m]。脚は、勢いでそこからさらに伸びる
@@ -239,9 +232,8 @@ def run(robot, on_step=None):
                     if robot.leg_length() > robot.params.leg.length_jump - JUMP_MARGIN:  # 伸ばしきったら、すぐ縮め始める
                         pushing = False
                         robot.set_legs(data, np.full(2, robot.params.leg.length_min))
-                if jump is not None:
-                    in_air = not pushing and robot.wheel_clearance() > 0.001
-                    robot.limit_leg_drive(AIR_TORQUE if in_air else robot.params.leg.hip_torque_max)
+                in_air = jump is not None and not pushing and robot.wheel_clearance() > 0.001
+                robot.limits.apply(data, AIR_TORQUE if in_air else math.inf)
                 mujoco.mj_step(model, data)
                 robot.meter.record(data)
             log.append((robot.pitch(), now_speed, now_yaw, *np.abs(data.actuator_force[:6]), robot.wheel_clearance(), robot.leg_length(), robot.roll()))

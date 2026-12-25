@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>倒立二輪の寸法図</title>
+<style>
+:root { --ink:#1d2733; --sub:#5b6875; --line:#d5dbe1; --bg:#eef1f4; --dim:#1f5fbf; --hot:#d4380d; --bad:#c0261c; --ok:#23744a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 "Yu Gothic UI","Hiragino Sans",sans-serif; }
+header { position:sticky; top:0; z-index:2; background:#fff; border-bottom:1px solid var(--line); padding:10px 20px; display:flex; flex-wrap:wrap; gap:6px 24px; align-items:center; }
+h1 { font-size:17px; margin:0; } h2 { font-size:14px; margin:0 0 4px; }
+label { white-space:nowrap; } input[type=range] { width:140px; vertical-align:middle; }
+output { display:inline-block; min-width:58px; font-variant-numeric:tabular-nums; }
+button { font:inherit; padding:2px 12px; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:pointer; }
+main { padding:16px 20px; display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:1700px; margin:auto; }
+section { background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px 14px; min-width:0; }
+.wide { grid-column:1/-1; } .note { color:var(--sub); font-size:12.5px; margin:2px 0; }
+svg { display:block; width:100%; height:auto; } #orbit { cursor:grab; touch-action:none; }
+svg text { font-size:8.5px; fill:var(--dim); paint-order:stroke; stroke:#fff; stroke-width:2.5px; }
+#leg text { font-size:5.5px; stroke-width:1.6px; }
+.dim line,.dim path { stroke:var(--dim); stroke-width:.6; fill:none; } .dim .ext { stroke-width:.35; opacity:.6; }
+.dim .arrow { fill:var(--dim); stroke:none; }
+.hot line,.hot path { stroke:var(--hot); stroke-width:1.2; } .hot text { fill:var(--hot); font-weight:bold; } .hot .arrow { fill:var(--hot); }
+.scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; }
+th,td { text-align:left; padding:3px 10px 3px 0; border-bottom:1px solid #e8ecf0; vertical-align:top; } th { color:var(--sub); font-weight:normal; }
+td.num { font-variant-numeric:tabular-nums; white-space:nowrap; } td input { width:68px; font:inherit; padding:1px 4px; border:1px solid var(--line); border-radius:3px; }
+td input.changed { border-color:var(--hot); background:#fff3ee; } tr.group td { font-weight:bold; padding-top:12px; }
+tr:hover td { background:#f5f8fb; } .bad { color:var(--bad); font-weight:bold; } .ok { color:var(--ok); }
+#error { color:var(--bad); font-weight:bold; }
+@media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } header { position:static; } }
+@media print { header button,header input { display:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>倒立二輪の寸法図</h1>
+  <label>脚の長さ <input type="range" id="length" step="1"> <output id="lengthOut"></output></label>
+  <label>首 Yaw <input type="range" id="yaw" min="-180" max="180" value="0"> <output id="yawOut"></output></label>
+  <label>首 Pitch <input type="range" id="pitch" value="0"> <output id="pitchOut"></output></label>
+  <label><input type="checkbox" id="showDims" checked> 寸法</label>
+  <label><input type="checkbox" id="showLimit"> 開始時の 300 mm の箱</label>
+  <label><input type="checkbox" id="showClear"> パネルの前の空き</label>
+  <button id="reset">YAML の値に戻す</button>
+  <span id="error" role="alert"></span>
+</header>
+<main>
+  <section><h2>上から（下が前）</h2><svg id="top" viewBox="-225 -210 450 420" role="img" aria-label="上から見た図"></svg></section>
+  <section><h2>立体（ドラッグで回す）</h2><svg id="orbit" viewBox="-225 -210 450 420" role="img" aria-label="立体の図"></svg></section>
+  <section><h2>正面から</h2><svg id="front" viewBox="-225 -225 450 460" role="img" aria-label="正面から見た図"></svg></section>
+  <section><h2>機体の左から（左が前）</h2><svg id="side" viewBox="-190 -225 450 460" role="img" aria-label="左から見た図"></svg></section>
+  <section><h2>脚 1 本（濃い線が今の長さ、薄い線がいちばん縮んだ所と伸びた所）</h2><svg id="leg" viewBox="-125 -45 250 220" role="img" aria-label="脚の図"></svg></section>
+  <section>
+    <h2>脚の長さごとの位置</h2>
+    <p class="note">股の 2 軸の中点が原点。膝は前側の値で、後ろ側は前後が逆。角度は、上リンクが真下から外へ開いた角度。単位は mm と度。</p>
+    <div class="scroll"><table id="poses"></table></div>
+    <h2 style="margin-top:14px">空きと大きさ（今の脚の長さ）</h2>
+    <div class="scroll"><table id="checks"></table></div>
+  </section>
+  <section class="wide">
+    <h2>CAD を描く前に決めること</h2>
+    <div id="cautions"></div>
+  </section>
+  <section class="wide">
+    <h2>値の一覧</h2>
+    <p class="note">行に触れると、図の同じ寸法が赤くなる。長さと角度は、ここで書き換えると図が変わる。試すだけなので、決まったら config/wheeled_biped.yaml を直す。</p>
+    <div class="scroll"><table id="values"></table></div>
+  </section>
+</main>
+<script>
+"use strict";
+const DATA = __DATA__;
+const LINK_RADIUS = 5;  // モデルのリンクの太さの半分 [mm]
+const START_LIMIT = 300;  // 開始時の大きさの上限 [mm]
+const DEG = Math.PI / 180;
+const $ = (id) => document.getElementById(id);
+const COLORS = {body:"#6aa5d8", yaw:"#e2a04a", pitch:"#a9b0ba", panel:"#3bb5a0", link:"#4a5563", wheel:"#3b4048", caster:"#8b6fc0", motor:"#d0603a", clear:"#e8c547"};
+
+// ---- 値。図では、長さを mm で扱う ----
+const LENGTH_SECTIONS = ["body", "neck", "leg", "wheel", "panel", "caster"];
+const ANGLES = ["neck.pitch_range", "panel.angle"];
+const UNITS = {hip_armature:"kg m²", wheel_armature:"kg m²", yaw_armature:"kg m²", pitch_armature:"kg m²"};
+function kindOf(key) {
+  const [section, name] = key.includes(".") ? key.split(".") : ["", key];
+  if (name.includes("mass")) return "kg";
+  if (section === "motor" && name.endsWith("_size")) return "mm";
+  if (name.endsWith("_speed")) return "rpm";
+  if (ANGLES.includes(key)) return "度";
+  if (key === "track" || LENGTH_SECTIONS.includes(section)) return "mm";
+  if (name.endsWith("torque_max") || name.endsWith("stall_torque")) return "Nm";
+  if (name.endsWith("loss")) return "W/Nm²";
+  return UNITS[name] || (section === "power" ? "W" : "");
+}
+const rows = [];
+for (const [key, value] of Object.entries(DATA.config)) {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    rows.push({group:key});
+    for (const name of Object.keys(value)) rows.push({key:`${key}.${name}`, value:value[name]});
+  } else rows.push({key, value});
+}
+const initial = {};
+for (const row of rows) if (row.key) {
+  const scale = kindOf(row.key) === "mm" ? 1000 : 1;
+  initial[row.key] = [].concat(row.value).map((v) => Math.round(v * scale * 1e4) / 1e4);
+}
+let values = structuredClone(initial);
+const v = (key, i = 0) => values[key][i];
+
+// ---- 幾何。座標は x 前、y 左、z 上。原点は、股の軸の高さで機体の真ん中 ----
+const add = (a, b) => a.map((c, i) => c + b[i]);
+const mul = (a, k) => a.map((c) => c * k);
+const dot = (a, b) => a.reduce((sum, c, i) => sum + c * b[i], 0);
+const norm = (a) => Math.sqrt(dot(a, a));
+
+function knee(length) {
+  const half = v("leg.hip_spacing") / 2, upper = v("leg.upper"), lower = v("leg.lower");
+  const reach = Math.hypot(half, length);
+  const cos = (upper ** 2 + reach ** 2 - lower ** 2) / (2 * upper * reach);
+  if (!(Math.abs(cos) <= 1)) throw new Error(`脚の長さ ${fmt(length)} mm には届かない`);
+  const angle = Math.acos(cos) - Math.atan2(half, length);
+  return {angle, x:half + upper * Math.sin(angle), z:-upper * Math.cos(angle)};
+}
+function box(center, axes, size) {
+  const points = [];
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1])
+    points.push(add(center, add(mul(axes[0], i * size[0] / 2), add(mul(axes[1], j * size[1] / 2), mul(axes[2], k * size[2] / 2)))));
+  return {center, axes, size, points, faces:[[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]]};
+}
+function ball(center, radius) {
+  const points = [];
+  for (let i = 0; i <= 12; i++) for (let j = 0; j < 24; j++) {
+    const a = Math.PI * i / 12, b = Math.PI * j / 12;
+    points.push(add(center, [radius * Math.sin(a) * Math.cos(b), radius * Math.sin(a) * Math.sin(b), radius * Math.cos(a)]));
+  }
+  return points;
+}
+/** 横（y）向きの円柱。from から to まで。 */
+function cylinder(x, z, from, to, radius) {
+  const points = [];
+  for (let i = 0; i < 48; i++) for (const y of [from, to]) points.push([x + radius * Math.cos(i * 7.5 * DEG), y, z + radius * Math.sin(i * 7.5 * DEG)]);
+  return {center:[x, (from + to) / 2, z], points};
+}
+const AXES = [[1,0,0],[0,1,0],[0,0,1]];
+
+function build(length, yaw, pitch) {
+  const parts = [], addPart = (name, shape) => parts.push({name, color:COLORS[name], ...shape});
+  const track = v("track"), plane = v("leg.track"), k = knee(length), half = v("leg.hip_spacing") / 2;
+  addPart("body", box([0, 0, v("body.com_height")], AXES, values["body.size"]));
+  const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const side = [-s, c, 0];
+  addPart("yaw", box([0, 0, v("neck.yaw_height")], [[c, s, 0], side, [0, 0, 1]], values["neck.yaw_size"]));
+  const axis = [0, 0, v("neck.pitch_height")], ahead = [c * cp, s * cp, -sp];
+  addPart("pitch", box(axis, [ahead, side, [c * sp, s * sp, cp]], values["neck.pitch_size"]));
+  const muzzle = [v("neck.pitch_size") / 2, v("neck.pitch_size") / 2 + 20].map((d) => add(axis, mul(ahead, d)));
+  addPart("link", {center:muzzle[1], points:muzzle.flatMap((p) => ball(p, 4)), ignore:true});
+  const tilt = (90 - v("panel.angle")) * DEG;
+  for (const degrees of [45, 135, 225, 315]) {
+    const cos = Math.cos(degrees * DEG), sin = Math.sin(degrees * DEG), r = v("panel.radius"), size = v("panel.size");
+    const face = [r * cos, r * sin, v("panel.height")];
+    const axes = [[Math.cos(tilt) * cos, Math.cos(tilt) * sin, Math.sin(tilt)], [-sin, cos, 0], [-Math.sin(tilt) * cos, -Math.sin(tilt) * sin, Math.cos(tilt)]];
+    addPart("panel", {...box(add(face, mul(axes[0], -v("panel.thickness") / 2)), axes, [v("panel.thickness"), size, size]), face});
+    if ($("showClear").checked) {  // 面から勾配 45 度で広がる範囲の、手前の 40 mm だけを描く
+      const near = box(face, axes, [0, size, size]).points.slice(0, 4), far = box(add(face, mul(axes[0], 40)), axes, [0, size + 80, size + 80]).points.slice(4);
+      addPart("clear", {center:add(face, mul(axes[0], 20)), points:[...near, ...far], faces:[[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]], ignore:true});
+    }
+  }
+  const legs = [];
+  for (const sign of [1, -1]) {
+    const y = sign * plane / 2, wheelY = sign * track / 2, axle = [0, y, -length], outer = sign * v("body.size", 1) / 2;
+    const mount = y + sign * LINK_RADIUS;
+    addPart("motor", {...cylinder(0, -length, mount, mount + sign * v("motor.wheel_size", 1), v("motor.wheel_size") / 2), wheelMotor:true});
+    for (const front of [1, -1]) {
+      addPart("motor", {...cylinder(front * half, 0, outer, outer - sign * v("motor.hip_size", 1), v("motor.hip_size") / 2), ignore:true});
+      const hip = [front * half, y, 0], joint = [front * k.x, y, k.z];
+      for (const [a, b] of [[hip, joint], [joint, axle]]) {
+        legs.push([a, b]);
+        addPart("link", {center:mul(add(a, b), .5), points:[...ball(a, LINK_RADIUS), ...ball(b, LINK_RADIUS)], ignore:true});
+      }
+    }
+    const tube = v("wheel.width") / 2, rim = v("wheel.radius") - tube, points = [];
+    for (let i = 0; i < 72; i++) for (let j = 0; j < 16; j++) {
+      const a = i * 5 * DEG, b = j * 22.5 * DEG, r = rim + tube * Math.cos(b);
+      points.push([r * Math.cos(a), wheelY + tube * Math.sin(b), -length + r * Math.sin(a)]);
+    }
+    addPart("wheel", {center:[0, wheelY, -length], points});
+    const d = v("caster.distance"), cz = v("caster.radius") - v("caster.drop");
+    const foot = [sign * d, 0, cz], root = [sign * v("body.size") / 2, 0, v("body.com_height") - v("body.size", 2) / 2];
+    addPart("caster", {center:foot, points:ball(foot, v("caster.radius"))});
+    addPart("caster", {center:mul(add(foot, root), .5), points:[...ball(foot, 4), ...ball(root, 4)], ignore:true});
+  }
+  return {parts, legs, ground:-length - v("wheel.radius"), length, knee:k};
+}
+/** 点と箱の距離。中に入っていれば 0。 */
+function pointToBox(point, shape) {
+  const local = add(point, mul(shape.center, -1));
+  return norm(shape.axes.map((axis, i) => Math.max(0, Math.abs(dot(local, axis)) - shape.size[i] / 2)));
+}
+function panelGap(scene) {
+  let gap = Infinity;
+  const panels = scene.parts.filter((p) => p.name === "panel");
+  const samples = [];
+  for (const [a, b] of scene.legs) for (let i = 0; i <= 200; i++) samples.push([add(mul(a, 1 - i / 200), mul(b, i / 200)), LINK_RADIUS]);
+  for (const wheel of scene.parts.filter((p) => p.name === "wheel")) for (const p of wheel.points) samples.push([p, 0]);
+  for (const panel of panels) for (const [p, r] of samples) gap = Math.min(gap, pointToBox(p, panel) - r);
+  return gap;
+}
+function extent(scene) {
+  const low = [Infinity, Infinity, scene.ground], high = [-Infinity, -Infinity, -Infinity];
+  for (const part of scene.parts) if (!part.ignore) for (const p of part.points) for (let i = 0; i < 3; i++) {
+    low[i] = Math.min(low[i], p[i]); high[i] = Math.max(high[i], p[i]);
+  }
+  return {low, high, size:high.map((h, i) => h - low[i])};
+}
+
+// ---- 描く。視点は、図の右、図の上、手前の 3 つの向きで表す ----
+const VIEWS = {
+  front:{right:[0,1,0], up:[0,0,1], near:[1,0,0]},
+  side:{right:[-1,0,0], up:[0,0,1], near:[0,1,0]},
+  top:{right:[0,1,0], up:[-1,0,0], near:[0,0,1]},
+};
+const fmt = (n) => String(Math.round(n * 10) / 10);
+const n2 = (n) => n.toFixed(2);
+const path = (points, close = true) => "M" + points.map((p) => `${n2(p[0])},${n2(-p[1])}`).join("L") + (close ? "Z" : "");
+function hull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length > 1) {
+        const [a, b] = out.slice(-2);
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 1e-9) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+function drawParts(scene, view, opacity) {
+  const flat = (p) => [dot(p, view.right), dot(p, view.up)];
+  return [...scene.parts].sort((a, b) => dot(a.center, view.near) - dot(b.center, view.near)).map((part) => {
+    const fill = part.name === "clear" ? .2 : opacity;
+    let svg = `<path d="${path(hull(part.points.map(flat)))}" fill="${part.color}" fill-opacity="${fill}" stroke="#1d2733" stroke-width=".7" stroke-linejoin="round"/>`;
+    for (const face of part.faces || []) {
+      const corners = face.map((i) => part.points[i]);
+      const middle = mul(corners.reduce(add), 1 / 4);
+      if (dot(add(middle, mul(part.center, -1)), view.near) > 1e-6) svg += `<path d="${path(corners.map(flat))}" fill="none" stroke="#1d2733" stroke-width=".5"/>`;
+    }
+    return svg;
+  }).join("");
+}
+const line = (a, b, cls = "") => `<line class="${cls}" x1="${n2(a[0])}" y1="${n2(-a[1])}" x2="${n2(b[0])}" y2="${n2(-b[1])}"/>`;
+const text = (p, label, anchor = "middle") => `<text x="${n2(p[0])}" y="${n2(-p[1])}" text-anchor="${anchor}">${label}</text>`;
+const group = (key, svg) => `<g class="dim" data-key="${key}">${svg}</g>`;
+function arrow(tip, direction) {
+  const n = Math.hypot(...direction), d = direction.map((c) => c / n), side = [-d[1], d[0]];
+  const at = (a, b) => [tip[0] - d[0] * a + side[0] * b, tip[1] - d[1] * a + side[1] * b];
+  return `<path class="arrow" d="${path([tip, at(5, 1.4), at(5, -1.4)])}"/>`;
+}
+/** 横向きの寸法。a と b は測る点、level は寸法線の高さ。狭いときは、矢印と文字を外に出す。 */
+function dimH(key, a, b, level, label) {
+  if (a[0] > b[0]) [a, b] = [b, a];
+  const over = level + Math.sign(level - a[1]) * 2, wide = b[0] - a[0] > 26;
+  const p = [a[0], level], q = [b[0], level];
+  let svg = line(a, [a[0], over], "ext") + line(b, [b[0], over], "ext") + line(p, q);
+  if (wide) svg += arrow(p, [-1, 0]) + arrow(q, [1, 0]) + text([(a[0] + b[0]) / 2, level + 2], label);
+  else svg += line([p[0] - 9, level], p) + line(q, [q[0] + 9, level]) + arrow(p, [1, 0]) + arrow(q, [-1, 0]) + text([q[0] + 11, level - 3], label, "start");
+  return group(key, svg);
+}
+/** 2 点を結ぶ向きの寸法。offset だけ、線に直角にずらす。 */
+function dimAlong(key, a, b, offset, label) {
+  const d = [b[0] - a[0], b[1] - a[1]], n = Math.hypot(...d), side = [-d[1] / n * offset, d[0] / n * offset];
+  const p = add(a, side), q = add(b, side), mid = mul(add(p, q), .5);
+  let angle = -Math.atan2(d[1], d[0]) / DEG;
+  if (angle > 90) angle -= 180; if (angle < -90) angle += 180;
+  return group(key, line(a, p, "ext") + line(b, q, "ext") + line(p, q) + arrow(p, [-d[0], -d[1]]) + arrow(q, d)
+    + `<text x="${n2(mid[0])}" y="${n2(-mid[1])}" dy="-2" text-anchor="middle" transform="rotate(${n2(angle)} ${n2(mid[0])} ${n2(-mid[1])})">${label}</text>`);
+}
+/** 股の軸を 0 とした高さの一覧。文字が重ならないように、上下にずらす。 */
+function heights(items, x) {
+  const list = [...items].sort((a, b) => b.z - a.z);
+  const place = list.map((item) => item.z);
+  for (let round = 0; round < 200; round++) for (let i = 1; i < list.length; i++) {
+    const lack = 10.5 - (place[i - 1] - place[i]);
+    if (lack > 0) { place[i - 1] += lack / 2; place[i] -= lack / 2; }
+  }
+  return list.map((item, i) => group(item.key, line([item.from, item.z], [x, item.z], "ext")
+    + `<path class="ext" d="${path([[x, item.z], [x + 12, place[i]]], false)}"/>` + text([x + 14, place[i] - 3], `${item.z > 0.05 ? "+" : ""}${fmt(item.z)}　${item.label}`, "start"))).join("");
+}
+const ground = (z, a, b) => `<path d="${path([[a, z], [b, z]], false)}" stroke="#7a8794" stroke-width="1.2"/>`;
+const center = (a, b) => `<path d="${path([a, b], false)}" stroke="#9aa5b1" stroke-width=".5" stroke-dasharray="10 2 2 2"/>`;
+const limitBox = (x, low, high) => $("showLimit").checked ? `<path d="${path([[-x, low], [x, low], [x, high], [-x, high]])}" fill="none" stroke="#d4380d" stroke-width="1" stroke-dasharray="6 3"/>` : "";
+
+let orbit = {yaw:35, pitch:22};
+function draw() {
+  const length = Number($("length").value), yaw = Number($("yaw").value), pitch = Number($("pitch").value);
+  $("lengthOut").value = `${fmt(length)} mm`; $("yawOut").value = `${yaw} 度`;
+  $("pitchOut").value = pitch ? `${pitch > 0 ? "下" : "上"} ${Math.abs(pitch)} 度` : "0 度";
+  const scene = build(length, yaw * DEG, pitch * DEG), size = extent(scene), low = scene.ground, dims = $("showDims").checked;
+  const track = v("track") / 2, plane = v("leg.track") / 2, wheel = v("wheel.width") / 2, body = values["body.size"], hipHalf = v("leg.hip_spacing") / 2;
+  const bodyTop = v("body.com_height") + body[2] / 2, bodyLow = bodyTop - body[2];
+  const neckTop = v("neck.pitch_height") + v("neck.pitch_size", 2) / 2, reach = v("caster.distance");
+
+  // 正面
+  let svg = ground(low, -200, 200) + center([0, low - 5], [0, neckTop + 15]) + drawParts(scene, VIEWS.front, .55) + limitBox(START_LIMIT / 2, low, low + START_LIMIT);
+  svg += center([-track - 20, 0], [track + 20, 0]);
+  if (dims) {
+    svg += dimH("track", [-track, low], [track, low], low - 18, `左右の車輪 ${fmt(track * 2)}`);
+    svg += dimH("leg.track", [-plane, 0], [plane, 0], neckTop + 34, `左右のリンクの面 ${fmt(plane * 2)}`);
+    svg += dimH("wheel.width", [track - wheel, -length], [track + wheel, -length], low - 34, `幅 ${fmt(wheel * 2)}`);
+    svg += dimH("body.size", [-body[1] / 2, bodyLow], [body[1] / 2, bodyLow], low - 34, `胴体 ${fmt(body[1])}`);
+    svg += dimH("", [size.low[1], v("panel.height")], [size.high[1], v("panel.height")], low - 50, `全幅 ${fmt(size.size[1])}`);
+    if (!yaw) svg += dimH("neck.pitch_size", [-v("neck.pitch_size", 1) / 2, neckTop], [v("neck.pitch_size", 1) / 2, neckTop], neckTop + 16, `${fmt(v("neck.pitch_size", 1))}`);
+    const y = -v("neck.yaw_size", 1) / 2, z = v("neck.yaw_height"), h = v("neck.yaw_size", 2) / 2;
+    svg += dimAlong("neck.yaw_size", [y, z - h], [y, z + h], 34, `Yaw 部 ${fmt(h * 2)}`);
+    svg += dimAlong("", [size.high[1], low], [size.high[1], size.high[2]], -40, `全高 ${fmt(size.size[2])}`);
+  }
+  $("front").innerHTML = svg;
+
+  // 左から
+  svg = ground(low, -175, 165) + center([0, low - 5], [0, neckTop + 15]) + drawParts(scene, VIEWS.side, .55) + limitBox(START_LIMIT / 2, low, low + START_LIMIT);
+  if (dims) {
+    svg += dimH("leg.hip_spacing", [-hipHalf, 0], [hipHalf, 0], low - 18, `股 ${fmt(hipHalf * 2)}`);
+    svg += dimH("caster.distance", [-reach, v("caster.radius") - v("caster.drop")], [0, low], low - 34, `キャスター ${fmt(reach)}`);
+    svg += dimH("body.size", [-body[0] / 2, bodyLow], [body[0] / 2, bodyLow], low - 50, `胴体 ${fmt(body[0])}`);
+    if (!yaw && !pitch) svg += dimH("neck.pitch_size", [-v("neck.pitch_size") / 2, neckTop], [v("neck.pitch_size") / 2, neckTop], neckTop + 16, `Pitch 部 ${fmt(v("neck.pitch_size"))}`);
+    svg += group("caster.radius", text([-reach, v("caster.radius") * 2 - v("caster.drop") + 5], `直径 ${fmt(v("caster.radius") * 2)}`));
+    svg += heights([
+      {key:"neck.pitch_size", z:neckTop, from:v("neck.pitch_size") / 2, label:"Pitch 部の上", level:true},
+      {key:"neck.pitch_height", z:v("neck.pitch_height"), from:0, label:"Pitch 軸"},
+      {key:"neck.pitch_size", z:v("neck.pitch_height") * 2 - neckTop, from:v("neck.pitch_size") / 2, label:"Pitch 部の下", level:true},
+      {key:"neck.yaw_height", z:v("neck.yaw_height"), from:0, label:"Yaw 部の中心"},
+      {key:"body.size", z:bodyTop, from:body[0] / 2, label:"胴体の上"},
+      {key:"panel.height", z:v("panel.height"), from:v("panel.radius") * Math.SQRT1_2, label:"パネルの中心"},
+      {key:"", z:0, from:-hipHalf, label:"股の軸（基準）"},
+      {key:"body.size", z:bodyLow, from:body[0] / 2, label:"胴体の下"},
+      {key:"caster.drop", z:-v("caster.drop"), from:reach, label:"キャスターの下"},
+      {key:"leg.ref_length", z:-length, from:0, label:"車輪の軸"},
+      {key:"wheel.radius", z:low, from:0, label:"床"},
+    ].filter((item) => !(item.level && pitch)), 165);  // Pitch 部の上下は、水平のときだけ正しい
+  }
+  $("side").innerHTML = svg;
+
+  // 上から
+  svg = center([0, -170], [0, 170]) + center([-170, 0], [170, 0]) + drawParts(scene, VIEWS.top, .55) + limitBox(START_LIMIT / 2, -START_LIMIT / 2, START_LIMIT / 2);
+  if (dims) {
+    const face = v("panel.radius") * Math.SQRT1_2, edge = v("panel.size") / 2 * Math.SQRT1_2;
+    svg += dimAlong("panel.radius", [0, 0], [face, -face], 0, `パネルの面の中心まで ${fmt(v("panel.radius"))}`);
+    svg += dimAlong("panel.size", [-face - edge, -face + edge], [-face + edge, -face - edge], -34, `パネル ${fmt(v("panel.size"))}`);
+    svg += group("panel.thickness", text([-215, -188], `パネル: ${fmt(v("panel.size"))} 角、厚さ ${fmt(v("panel.thickness"))}`, "start"));
+    svg += group("panel.angle", text([-215, -200], `面は上向きで、床から ${fmt(v("panel.angle"))} 度`, "start"));
+    svg += group("panel.radius", `<path d="M0,42A42,42 0 0 0 ${n2(42 * Math.SQRT1_2)},${n2(42 * Math.SQRT1_2)}"/>` + text([19, -54], "45 度"));
+    svg += dimAlong("", [size.high[1], -size.high[0]], [size.high[1], -size.low[0]], -30, `前後 ${fmt(size.size[0])}`);
+    svg += dimH("body.size", [-body[1] / 2, body[0] / 2], [body[1] / 2, body[0] / 2], 168, `胴体 ${fmt(body[1])}`);
+    svg += dimH("", [size.low[1], 100], [size.high[1], 100], 186, `全幅 ${fmt(size.size[1])}`);
+  }
+  $("top").innerHTML = svg + text([0, -195], "▼ 前");
+
+  drawOrbit(scene); drawLeg(length); drawTables(scene, size);
+}
+function drawOrbit(scene) {
+  const a = orbit.yaw * DEG, b = orbit.pitch * DEG;
+  const view = {right:[-Math.sin(a), Math.cos(a), 0], near:[Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)],
+    up:[-Math.cos(a) * Math.sin(b), -Math.sin(a) * Math.sin(b), Math.cos(b)]};
+  $("orbit").innerHTML = `<g transform="translate(0 5)">${drawParts(scene, view, .92)}</g>`;
+}
+function drawLeg(length) {
+  const half = v("leg.hip_spacing") / 2, wheel = v("wheel.radius");
+  const linkage = (l, color, width) => {
+    const k = knee(l);
+    return `<path d="${path([[0, -l], [k.x, k.z], [half, 0], [-half, 0], [-k.x, k.z]])}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round"/>`;
+  };
+  let svg = linkage(v("leg.length_min"), "#b9c3cd", 1.5) + linkage(v("leg.length_max"), "#b9c3cd", 1.5);
+  svg += `<circle cx="0" cy="${length}" r="${wheel}" fill="none" stroke="#3b4048"/>` + linkage(length, COLORS.link, 3);
+  const k = knee(length), points = [[half, 0], [-half, 0], [k.x, k.z], [-k.x, k.z], [0, -length]];
+  svg += points.map((p) => `<circle cx="${n2(p[0])}" cy="${n2(-p[1])}" r="3" fill="#fff" stroke="#1d2733"/>`).join("");
+  if ($("showDims").checked) {
+    svg += dimH("leg.hip_spacing", [-half, 0], [half, 0], 16, `股の軸の間 ${fmt(half * 2)}`);
+    svg += dimH("", [-k.x, k.z], [k.x, k.z], 31, `膝の間 ${fmt(2 * k.x)}`);
+    svg += dimAlong("leg.upper", [half, 0], [k.x, k.z], 9, `上 ${fmt(v("leg.upper"))}`);
+    svg += dimAlong("leg.lower", [k.x, k.z], [0, -length], 12, `下リンク ${fmt(v("leg.lower"))}`);
+    svg += dimAlong("leg.ref_length", [0, 0], [0, -length], 0, `長さ ${fmt(length)}`);
+    svg += dimAlong("wheel.radius", [0, -length], [-wheel * Math.SQRT1_2, -length - wheel * Math.SQRT1_2], 0, `半径 ${fmt(wheel)}`);
+  }
+  $("leg").innerHTML = svg;
+}
+const cell = (value, cls = "num") => `<td class="${cls}">${value}</td>`;
+function drawTables(scene, size) {
+  const lengths = [...new Set([v("leg.length_min"), v("leg.ref_length"), v("leg.length_max"), scene.length])].sort((a, b) => a - b);
+  const zero = knee(v("leg.ref_length")).angle;
+  $("poses").innerHTML = "<tr><th>脚の長さ</th><th>膝の前後</th><th>膝の高さ</th><th>上リンクの角度</th><th>普段との差</th><th>膝どうしの間</th></tr>" + lengths.map((l) => {
+    const k = knee(l);
+    return `<tr>${[l, k.x, k.z, k.angle / DEG, (k.angle - zero) / DEG, 2 * k.x].map((n) => cell(fmt(n))).join("")}</tr>`;
+  }).join("");
+  const bodyGap = v("leg.track") / 2 - LINK_RADIUS - v("body.size", 1) / 2, wheelGap = v("track") / 2 - v("wheel.width") / 2 - v("leg.track") / 2 - LINK_RADIUS, gap = panelGap(scene);
+  const motorEnd = v("leg.track") / 2 + LINK_RADIUS + v("motor.wheel_size", 1), hipGap = v("leg.hip_spacing") - v("motor.hip_size");
+  const over = (n) => n > START_LIMIT + .05;
+  const checks = [
+    ["前後 × 左右 × 上下", size.size.map((n) => `<span class="${over(n) ? "bad" : ""}">${fmt(n)}</span>`).join(" × "), "赤は 300 mm を超えた所。開始時は、縮めた脚で 300 mm に収める"],
+    ["パネルと、脚や車輪の隙間", `<span class="${gap < .05 ? "bad" : ""}">${gap < .05 ? "当たる" : fmt(gap)}</span>`, "脚は、直径 10 mm の棒とみなした値"],
+    ["胴体の横の面と、リンクの隙間", `<span class="${bodyGap < 0 ? "bad" : ""}">${fmt(bodyGap)}</span>`, "片側。リンクの厚さを 10 mm とした値"],
+    ["リンクと、車輪の隙間", `<span class="${wheelGap < 0 ? "bad" : ""}">${fmt(wheelGap)}</span>`, "片側。リンクの厚さを 10 mm とした値"],
+    ["車輪のモータの外側の端", fmt(motorEnd), `機体の真ん中から。全幅の半分は ${fmt(size.size[1] / 2)}`],
+    ["股のモータの隙間", `<span class="${hipGap < 0 ? "bad" : ""}">${fmt(hipGap)}</span>`, `前後の 2 つの間。左右の間は ${fmt(v("body.size", 1) - 2 * v("motor.hip_size", 1))}（電池などが入る幅）`],
+    ["キャスターと床の隙間", fmt(-scene.ground - v("caster.drop")), "まっすぐ立ったとき"],
+    ["胴体の下と床の隙間", fmt(v("body.com_height") - v("body.size", 2) / 2 - scene.ground), ""],
+  ];
+  $("checks").innerHTML = checks.map((row) => `<tr>${cell(row[0], "")}${cell(row[1])}${cell(row[2], "note")}</tr>`).join("");
+  $("cautions").innerHTML = `<ul>
+    <li><b>前後の下リンクは、同じ面にある。</b>車輪の軸で重なるので、厚さ ${fmt(LINK_RADIUS * 2)} mm の中で 2 枚に分けるか、二股にする。上リンクと下リンクも、膝で重なる</li>
+    <li><b>車輪のモータは、リンクの外側の面に付けて、車輪の中に入れる。</b>回る面は外側にあるので、車輪の板は外側に置く。タイヤの内側は直径 ${fmt(2 * (v("wheel.radius") - v("wheel.width")))} mm、モータは ${fmt(v("motor.wheel_size"))} mm</li>
+    <li><b>車輪がリンクの面から ${fmt((v("track") - v("leg.track")) / 2)} mm 外にある。</b>床からの力で、リンクと膝の軸がねじられる。膝と股の軸受は、これを受けられる幅にする</li>
+    <li><b>股のモータは、間が ${fmt(hipGap)} mm しか無い。</b>取り付けの板とねじの場所を先に決める</li>
+    <li>軸受、ねじ、配線、電池、基板は、まだ描いていない</li>
+  </ul>`;
+}
+
+// ---- 操作 ----
+function setRanges() {
+  const slider = $("length"), now = slider.value;
+  slider.min = v("leg.length_min"); slider.max = v("leg.length_max");
+  slider.value = slider.dataset.ready ? now : v("leg.ref_length"); slider.dataset.ready = "1";
+  [$("pitch").min, $("pitch").max] = values["neck.pitch_range"];
+}
+function refresh() {
+  try { setRanges(); draw(); $("error").textContent = ""; } catch (error) { $("error").textContent = `描けない: ${error.message}`; }
+}
+function fillValues() {
+  $("values").innerHTML = "<tr><th>項目</th><th>値</th><th>単位</th><th>説明</th></tr>" + rows.map((row) => {
+    if (row.group) return `<tr class="group"><td colspan="3">${row.group}</td><td class="note">${DATA.comments[row.group] || ""}</td></tr>`;
+    const unit = kindOf(row.key), edit = unit === "mm" || unit === "度";
+    const cells = values[row.key].map((n, i) => edit ? `<input type="number" step="any" value="${n}" data-name="${row.key}" data-index="${i}" aria-label="${row.key}">` : n).join(" ");
+    return `<tr data-row="${row.key}">${cell(row.key.split(".").pop(), "")}${cell(cells)}${cell(unit, "")}${cell(DATA.comments[row.key] || "", "")}</tr>`;
+  }).join("");
+}
+$("values").addEventListener("input", (event) => {
+  const {name, index} = event.target.dataset, number = event.target.valueAsNumber;
+  if (!Number.isFinite(number)) return;
+  values[name][index] = number;
+  event.target.classList.toggle("changed", number !== initial[name][index]);
+  refresh();
+});
+function highlight(key) {
+  document.querySelectorAll(".dim").forEach((g) => g.classList.toggle("hot", key !== undefined && g.dataset.key === key));
+}
+$("values").addEventListener("mouseover", (event) => highlight(event.target.closest("tr")?.dataset.row));
+$("values").addEventListener("mouseleave", () => highlight(undefined));
+for (const id of ["length", "yaw", "pitch", "showDims", "showLimit", "showClear"]) $(id).addEventListener("input", refresh);
+$("reset").addEventListener("click", () => {
+  values = structuredClone(initial);
+  delete $("length").dataset.ready;
+  $("yaw").value = 0; fillValues(); setRanges(); $("pitch").value = 0; refresh();
+});
+let drag = null;
+$("orbit").addEventListener("pointerdown", (event) => { drag = [event.clientX, event.clientY]; $("orbit").setPointerCapture(event.pointerId); });
+$("orbit").addEventListener("pointermove", (event) => {
+  if (!drag) return;
+  orbit.yaw -= (event.clientX - drag[0]) * .5;
+  orbit.pitch = Math.max(-89, Math.min(89, orbit.pitch + (event.clientY - drag[1]) * .5));
+  drag = [event.clientX, event.clientY]; refresh();
+});
+for (const name of ["pointerup", "pointercancel"]) $("orbit").addEventListener(name, () => { drag = null; });
+fillValues(); setRanges(); $("pitch").value = 0; refresh();
+</script>
+</body>
+</html>

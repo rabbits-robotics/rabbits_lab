@@ -126,7 +126,8 @@ def build_mjcf(params: WheeledBipedParams, timestep: float = 0.001, ground: bool
     half = [size / 2.0 for size in params.body_size]
     legs = "".join(
         f"""
-      <body name="{side}_leg" pos="0 {sign * params.track / 2.0} 0">{fivebar_leg.leg_bodies(leg, timestep, side + "_")}
+      <body name="{side}_leg" pos="0 {sign * leg.track / 2.0} 0">{
+            fivebar_leg.leg_bodies(leg, timestep, side + "_", sign * (params.track - leg.track) / 2.0)}
       </body>"""
         for side, sign in SIDES.items()
     )
@@ -147,7 +148,8 @@ def build_mjcf(params: WheeledBipedParams, timestep: float = 0.001, ground: bool
     wheels = "".join(
         f"""
     <motor name="{side}_wheel" joint="{side}_wheel" ctrllimited="true"
-           ctrlrange="{-params.wheel_torque_max} {params.wheel_torque_max}"/>"""
+           ctrlrange="{-params.wheel_torque_max} {params.wheel_torque_max}"
+           forcerange="{-params.wheel_torque_max} {params.wheel_torque_max}"/>"""
         for side in SIDES
     )
     necks = "".join(

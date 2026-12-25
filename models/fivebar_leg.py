@@ -19,6 +19,7 @@ GROUND_GEOM = '<geom name="ground" type="plane" size="0 0 1" contype="1" conaffi
 class FivebarLegParams:
     """脚 1 本の寸法、重さ、モータの上限。長さは m、重さは kg。値の意味は config/wheeled_biped.yaml を見る。"""
 
+    track: float  # 左右の脚の面の間隔。脚 1 本のモデルでは使わない
     upper: float
     lower: float
     hip_spacing: float
@@ -78,8 +79,11 @@ def hip_angle(params: FivebarLegParams, length: float) -> float:
     return raw(length) - raw(params.ref_length)
 
 
-def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "") -> str:
-    """股の中点を原点とする、脚 1 本の body の並びを作る。輪は閉じていないので、loop_connect と組で使う。"""
+def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "", wheel_y: float = 0.0) -> str:
+    """股の中点を原点とする、脚 1 本の body の並びを作る。輪は閉じていないので、loop_connect と組で使う。
+
+    wheel_y は、リンクの面から見た車輪の横の位置。
+    """
     half = params.hip_spacing / 2.0
     knee_x, knee_z = knee_offset(params, params.ref_length)
     (foot_x, _, foot_z), _ = loop_anchors(params)
@@ -115,7 +119,7 @@ def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "") -> s
       </body>"""
 
     wheel = f"""
-          <body name="{prefix}wheel" pos="{-foot_x} 0 {foot_z}">
+          <body name="{prefix}wheel" pos="{-foot_x} {wheel_y} {foot_z}">
             <joint name="{prefix}wheel" type="hinge" axis="0 1 0" damping="0.001" armature="{params.wheel_armature}"/>
             <inertial pos="0 0 0" mass="{params.wheel_mass}" diaginertia="{tumble} {spin} {tumble}"/>
             <geom type="ellipsoid" size="{params.wheel_radius} {params.wheel_radius} {contact_half}"
