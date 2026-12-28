@@ -27,6 +27,7 @@ class FivebarLegParams:
     length_max: float
     length_jump: float
     ref_length: float  # 普段立つ長さ。角度 0 での脚の長さ（股の中点 → 車輪の軸）
+    hip_stop: tuple[float, float]  # 股のメカスト。上リンクが水平から下へ開いた角度 [度]。縮む側、伸びる側
     upper_mass: float
     lower_mass: float
     wheel_radius: float
@@ -79,6 +80,14 @@ def hip_angle(params: FivebarLegParams, length: float) -> float:
     return raw(length) - raw(params.ref_length)
 
 
+def hip_range(params: FivebarLegParams) -> tuple[float, float]:
+    """メカストの位置を、前側の股の角度で返す [度]。伸びる側（負）、縮む側（正）の順。後ろ側は符号が逆。"""
+    x, z = knee_offset(params, params.ref_length)
+    ref = math.degrees(math.atan2(-z, x))
+    folded, extended = params.hip_stop
+    return ref - extended, ref - folded
+
+
 def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "", wheel_y: float = 0.0) -> str:
     """股の中点を原点とする、脚 1 本の body の並びを作る。輪は閉じていないので、loop_connect と組で使う。
 
@@ -107,10 +116,14 @@ def leg_bodies(params: FivebarLegParams, timestep: float, prefix: str = "", whee
         for k, ((x0, z0), (x1, z1)) in enumerate(zip(corners, corners[1:]))
     )
 
+    low, high = hip_range(params)
+
     def chain(side: str, sign: float, tip: str) -> str:
+        hip_low, hip_high = sorted((sign * low, sign * high))
         return f"""
       <body name="{prefix}{side}_upper" pos="{sign * half} 0 0">
-        <joint name="{prefix}{side}_hip" type="hinge" axis="0 -1 0" armature="{params.hip_armature}"/>
+        <joint name="{prefix}{side}_hip" type="hinge" axis="0 -1 0" armature="{params.hip_armature}"
+               limited="true" range="{hip_low} {hip_high}" solreflimit="{2.0 * timestep} 1"/>
         <geom type="capsule" size="0.005" mass="{params.upper_mass}" fromto="0 0 0 {sign * knee_x} 0 {knee_z}"/>
         <body name="{prefix}{side}_lower" pos="{sign * knee_x} 0 {knee_z}">
           <joint name="{prefix}{side}_knee" type="hinge" axis="0 -1 0"/>

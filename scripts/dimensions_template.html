@@ -18,7 +18,7 @@ section { background:#fff; border:1px solid var(--line); border-radius:6px; padd
 .wide { grid-column:1/-1; } .note { color:var(--sub); font-size:12.5px; margin:2px 0; }
 svg { display:block; width:100%; height:auto; } #orbit { cursor:grab; touch-action:none; }
 svg text { font-size:8.5px; fill:var(--dim); paint-order:stroke; stroke:#fff; stroke-width:2.5px; }
-#leg text { font-size:5.5px; stroke-width:1.6px; }
+#leg text, #stop text { font-size:5.5px; stroke-width:1.6px; }
 .dim line,.dim path { stroke:var(--dim); stroke-width:.6; fill:none; } .dim .ext { stroke-width:.35; opacity:.6; }
 .dim .arrow { fill:var(--dim); stroke:none; }
 .hot line,.hot path { stroke:var(--hot); stroke-width:1.2; } .hot text { fill:var(--hot); font-weight:bold; } .hot .arrow { fill:var(--hot); }
@@ -52,10 +52,17 @@ tr:hover td { background:#f5f8fb; } .bad { color:var(--bad); font-weight:bold; }
   <section><h2>脚 1 本（濃い線が今の長さ、薄い線がいちばん縮んだ所と伸びた所）</h2><svg id="leg" viewBox="-125 -45 250 220" role="img" aria-label="脚の図"></svg></section>
   <section>
     <h2>脚の長さごとの位置</h2>
-    <p class="note">股の 2 軸の中点が原点。膝は前側の値で、後ろ側は前後が逆。角度は、上リンクが真下から外へ開いた角度。単位は mm と度。</p>
+    <p class="note">股の 2 軸の中点が原点。膝は前側の値で、後ろ側は前後が逆。角度は、上リンクが水平から下へ開いた角度。単位は mm と度。</p>
     <div class="scroll"><table id="poses"></table></div>
     <h2 style="margin-top:14px">空きと大きさ（今の脚の長さ）</h2>
     <div class="scroll"><table id="checks"></table></div>
+  </section>
+  <section><h2>股のメカスト（濃い線が止まる所、色の範囲が普段動かす所）</h2><svg id="stop" viewBox="-125 -45 250 220" role="img" aria-label="股のメカストの図"></svg></section>
+  <section>
+    <h2>股のメカストの位置</h2>
+    <p class="note">角度は、上リンク（股の軸 → 膝の軸）が水平から下へ開いた角度。前後左右の 4 つとも同じ。ゴムを貼るなら、つぶれきった位置をこの角度に合わせる。長さと隙間は、前後が同じ角度のときの値。</p>
+    <div class="scroll"><table id="stops"></table></div>
+    <div id="stopNotes"></div>
   </section>
   <section class="wide">
     <h2>CAD を描く前に決めること</h2>
@@ -78,7 +85,7 @@ const COLORS = {body:"#6aa5d8", yaw:"#e2a04a", pitch:"#a9b0ba", panel:"#3bb5a0",
 
 // ---- 値。図では、長さを mm で扱う ----
 const LENGTH_SECTIONS = ["body", "neck", "leg", "wheel", "panel", "caster"];
-const ANGLES = ["neck.pitch_range", "panel.angle"];
+const ANGLES = ["neck.pitch_range", "panel.angle", "leg.hip_stop"];
 const UNITS = {hip_armature:"kg m²", wheel_armature:"kg m²", yaw_armature:"kg m²", pitch_armature:"kg m²"};
 function kindOf(key) {
   const [section, name] = key.includes(".") ? key.split(".") : ["", key];
@@ -120,6 +127,15 @@ function knee(length) {
   const angle = Math.acos(cos) - Math.atan2(half, length);
   return {angle, x:half + upper * Math.sin(angle), z:-upper * Math.cos(angle)};
 }
+/** 上リンクが水平から下へ開いた角度 [度]。メカストは、この角度で決める。 */
+const below = (length) => 90 - knee(length).angle / DEG;
+/** 前後の上リンクが、どちらも水平から下へ degrees 度のときの脚の長さ。 */
+function lengthAt(degrees) {
+  const x = v("leg.hip_spacing") / 2 + v("leg.upper") * Math.cos(degrees * DEG), rest = v("leg.lower") ** 2 - x ** 2;
+  if (rest < 0) throw new Error(`メカスト ${fmt(degrees)} 度では、下リンクが届かない`);
+  return v("leg.upper") * Math.sin(degrees * DEG) + Math.sqrt(rest);
+}
+const motorGapAt = (length) => v("body.com_height") - v("body.size", 2) / 2 + length - v("motor.wheel_size") / 2;
 function box(center, axes, size) {
   const points = [];
   for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1])
@@ -202,6 +218,16 @@ function panelGap(scene) {
   for (const [a, b] of scene.legs) for (let i = 0; i <= 200; i++) samples.push([add(mul(a, 1 - i / 200), mul(b, i / 200)), LINK_RADIUS]);
   for (const wheel of scene.parts.filter((p) => p.name === "wheel")) for (const p of wheel.points) samples.push([p, 0]);
   for (const panel of panels) for (const [p, r] of samples) gap = Math.min(gap, pointToBox(p, panel) - r);
+  return gap;
+}
+/** 膝を円柱とみなしたときの、パネルとの隙間。outer は、機体の真ん中から、膝のいちばん外側の面まで。 */
+function kneeGap(scene, radius, outer) {
+  const panels = scene.parts.filter((p) => p.name === "panel");
+  let gap = Infinity;
+  for (let i = 0; i < 72; i++) for (const r of [radius, radius / 2]) for (const y of [outer - 10, outer - 5, outer]) {
+    const p = [scene.knee.x + r * Math.cos(i * 5 * DEG), y, scene.knee.z + r * Math.sin(i * 5 * DEG)];
+    for (const panel of panels) gap = Math.min(gap, pointToBox(p, panel));
+  }
   return gap;
 }
 function extent(scene) {
@@ -357,7 +383,7 @@ function draw() {
   }
   $("top").innerHTML = svg + text([0, -195], "▼ 前");
 
-  drawOrbit(scene); drawLeg(length); drawTables(scene, size);
+  drawOrbit(scene); drawLeg(length); drawTables(scene, size); drawStops();
 }
 function drawOrbit(scene) {
   const a = orbit.yaw * DEG, b = orbit.pitch * DEG;
@@ -385,16 +411,52 @@ function drawLeg(length) {
   }
   $("leg").innerHTML = svg;
 }
+function drawStops() {
+  const half = v("leg.hip_spacing") / 2, upper = v("leg.upper"), stops = values["leg.hip_stop"], daily = [below(v("leg.length_min")), below(v("leg.length_jump"))];
+  const at = (side, degrees, r) => [side * (half + r * Math.cos(degrees * DEG)), -r * Math.sin(degrees * DEG)];
+  const arc = (side, a, b, r) => `A${r},${r} 0 0 ${side > 0 ? 1 : 0} ${n2(at(side, b, r)[0])},${n2(-at(side, b, r)[1])}`;
+  let svg = "";
+  for (const side of [1, -1]) {
+    const from = at(side, daily[0], upper);
+    svg += `<path d="M${side * half},0L${n2(from[0])},${n2(-from[1])}${arc(side, daily[0], daily[1], upper)}Z" fill="#6aa5d8" fill-opacity=".25"/>`;
+    svg += center([side * half, 0], [side * (half + upper + 14), 0]);
+  }
+  for (const [i, degrees] of stops.entries()) {
+    const color = ["#23744a", "#d4380d"][i], length = lengthAt(degrees);
+    svg += `<path d="${path([[0, -length], at(1, degrees, upper), [half, 0], [-half, 0], at(-1, degrees, upper)])}" fill="none" stroke="${color}" stroke-opacity=".35" stroke-width="1.2" stroke-linejoin="round"/>`;
+    for (const side of [1, -1]) {
+      const joint = at(side, degrees, upper);
+      svg += `<path d="${path([[side * half, 0], joint], false)}" stroke="${color}" stroke-width="3" stroke-linecap="round"/><circle cx="${n2(joint[0])}" cy="${n2(-joint[1])}" r="3" fill="#fff" stroke="${color}"/>`;
+    }
+    svg += `<circle cx="0" cy="${n2(length)}" r="2.5" fill="#fff" stroke="${color}"/>`;
+    if ($("showDims").checked) {
+      const r = [58, 34][i], tip = at(1, degrees, r), zero = at(1, 0, r);
+      svg += group("leg.hip_stop", `<path d="M${n2(zero[0])},${n2(-zero[1])}${arc(1, 0, degrees, r)}"/>` + arrow(tip, [-Math.sin(degrees * DEG), -Math.cos(degrees * DEG)])
+        + text(add(at(-1, degrees, upper), [[0, -12], [-10, -12]][i]), `${["縮む側", "伸びる側"][i]} ${fmt(degrees)} 度`, "middle") + text(at(1, degrees * [.5, .8][i], r + 8), `${fmt(degrees)} 度`));
+      svg += group("", text([4, -length - (i ? 8 : -5)], `脚の長さ ${fmt(length)}`, i ? "middle" : "start"));
+    }
+  }
+  svg += [half, -half].map((x) => `<circle cx="${x}" cy="0" r="3" fill="#fff" stroke="#1d2733"/>`).join("");
+  $("stop").innerHTML = svg;
+
+  const states = [["縮む側のメカスト", lengthAt(stops[0])], ["使う範囲でいちばん縮める", v("leg.length_min")], ["普段立つ", v("leg.ref_length")], ["普段の範囲でいちばん伸ばす", v("leg.length_max")], ["跳ぶときに伸ばす", v("leg.length_jump")], ["伸びる側のメカスト", lengthAt(stops[1])]];
+  const mark = (n) => `<span class="${n < .05 ? "bad" : ""}">${n < .05 ? "当たる" : fmt(n)}</span>`;
+  $("stops").innerHTML = "<tr><th>状態</th><th>上リンクの角度</th><th>脚の長さ</th><th>車輪のモータと胴体の下の隙間</th><th>パネルと脚の隙間</th></tr>" + states.map(([label, length]) =>
+    `<tr>${cell(label, "")}${cell(fmt(below(length)))}${cell(fmt(length))}${cell(mark(motorGapAt(length)))}${cell(mark(panelGap(build(length, 0, 0))))}</tr>`).join("");
+  const folded = build(lengthAt(stops[0]), 0, 0), plane = v("leg.track") / 2;
+  const knees = [[24, plane + LINK_RADIUS], [16, plane + LINK_RADIUS], [24, plane - LINK_RADIUS]].map(([d, outer]) => `<li>外径 ${d} mm、いちばん外側の面が機体の真ん中から ${fmt(outer)} mm: ${mark(kneeGap(folded, d / 2, outer))}</li>`).join("");
+  $("stopNotes").innerHTML = `<p style="margin:10px 0 0"><b>膝の太さに注意。</b>上の「パネルと脚の隙間」は、脚を直径 ${LINK_RADIUS * 2} mm の棒とみなした値。縮む側のメカストで、膝がパネルとどれだけ空くかは次のとおり [mm]。</p><ul style="margin:2px 0">${knees}</ul>`;
+}
 const cell = (value, cls = "num") => `<td class="${cls}">${value}</td>`;
 function drawTables(scene, size) {
   const lengths = [...new Set([v("leg.length_min"), v("leg.ref_length"), v("leg.length_max"), scene.length])].sort((a, b) => a - b);
   const zero = knee(v("leg.ref_length")).angle;
   $("poses").innerHTML = "<tr><th>脚の長さ</th><th>膝の前後</th><th>膝の高さ</th><th>上リンクの角度</th><th>普段との差</th><th>膝どうしの間</th></tr>" + lengths.map((l) => {
     const k = knee(l);
-    return `<tr>${[l, k.x, k.z, k.angle / DEG, (k.angle - zero) / DEG, 2 * k.x].map((n) => cell(fmt(n))).join("")}</tr>`;
+    return `<tr>${[l, k.x, k.z, below(l), (k.angle - zero) / DEG, 2 * k.x].map((n) => cell(fmt(n))).join("")}</tr>`;
   }).join("");
   const bodyGap = v("leg.track") / 2 - LINK_RADIUS - v("body.size", 1) / 2, wheelGap = v("track") / 2 - v("wheel.width") / 2 - v("leg.track") / 2 - LINK_RADIUS, gap = panelGap(scene);
-  const motorEnd = v("leg.track") / 2 - LINK_RADIUS - v("motor.wheel_size", 1), motorGap = v("body.com_height") - v("body.size", 2) / 2 + scene.length - v("motor.wheel_size") / 2, hipGap = v("leg.hip_spacing") - v("motor.hip_size");
+  const motorEnd = v("leg.track") / 2 - LINK_RADIUS - v("motor.wheel_size", 1), motorGap = motorGapAt(scene.length), hipGap = v("leg.hip_spacing") - v("motor.hip_size");
   const over = (n) => n > START_LIMIT + .05;
   const checks = [
     ["前後 × 左右 × 上下", size.size.map((n) => `<span class="${over(n) ? "bad" : ""}">${fmt(n)}</span>`).join(" × "), "赤は 300 mm を超えた所。開始時は、縮めた脚で 300 mm に収める"],
@@ -420,7 +482,7 @@ function drawTables(scene, size) {
 // ---- 操作 ----
 function setRanges() {
   const slider = $("length"), now = slider.value;
-  slider.min = v("leg.length_min"); slider.max = v("leg.length_max");
+  slider.min = Math.ceil(lengthAt(v("leg.hip_stop"))); slider.max = Math.floor(lengthAt(v("leg.hip_stop", 1)));  // メカストまで
   slider.value = slider.dataset.ready ? now : v("leg.ref_length"); slider.dataset.ready = "1";
   [$("pitch").min, $("pitch").max] = values["neck.pitch_range"];
 }
