@@ -167,8 +167,8 @@ function build(length, yaw, pitch) {
   const legs = [];
   for (const sign of [1, -1]) {
     const y = sign * plane / 2, wheelY = sign * track / 2, axle = [0, y, -length], outer = sign * v("body.size", 1) / 2;
-    const mount = y + sign * LINK_RADIUS;
-    addPart("motor", {...cylinder(0, -length, mount, mount + sign * v("motor.wheel_size", 1), v("motor.wheel_size") / 2), wheelMotor:true});
+    const mount = y - sign * LINK_RADIUS;
+    addPart("motor", {...cylinder(0, -length, mount, mount - sign * v("motor.wheel_size", 1), v("motor.wheel_size") / 2), wheelMotor:true});
     for (const front of [1, -1]) {
       addPart("motor", {...cylinder(front * half, 0, outer, outer - sign * v("motor.hip_size", 1), v("motor.hip_size") / 2), ignore:true});
       const hip = [front * half, y, 0], joint = [front * k.x, y, k.z];
@@ -394,14 +394,15 @@ function drawTables(scene, size) {
     return `<tr>${[l, k.x, k.z, k.angle / DEG, (k.angle - zero) / DEG, 2 * k.x].map((n) => cell(fmt(n))).join("")}</tr>`;
   }).join("");
   const bodyGap = v("leg.track") / 2 - LINK_RADIUS - v("body.size", 1) / 2, wheelGap = v("track") / 2 - v("wheel.width") / 2 - v("leg.track") / 2 - LINK_RADIUS, gap = panelGap(scene);
-  const motorEnd = v("leg.track") / 2 + LINK_RADIUS + v("motor.wheel_size", 1), hipGap = v("leg.hip_spacing") - v("motor.hip_size");
+  const motorEnd = v("leg.track") / 2 - LINK_RADIUS - v("motor.wheel_size", 1), motorGap = v("body.com_height") - v("body.size", 2) / 2 + scene.length - v("motor.wheel_size") / 2, hipGap = v("leg.hip_spacing") - v("motor.hip_size");
   const over = (n) => n > START_LIMIT + .05;
   const checks = [
     ["前後 × 左右 × 上下", size.size.map((n) => `<span class="${over(n) ? "bad" : ""}">${fmt(n)}</span>`).join(" × "), "赤は 300 mm を超えた所。開始時は、縮めた脚で 300 mm に収める"],
     ["パネルと、脚や車輪の隙間", `<span class="${gap < .05 ? "bad" : ""}">${gap < .05 ? "当たる" : fmt(gap)}</span>`, "脚は、直径 10 mm の棒とみなした値"],
     ["胴体の横の面と、リンクの隙間", `<span class="${bodyGap < 0 ? "bad" : ""}">${fmt(bodyGap)}</span>`, "片側。リンクの厚さを 10 mm とした値"],
     ["リンクと、車輪の隙間", `<span class="${wheelGap < 0 ? "bad" : ""}">${fmt(wheelGap)}</span>`, "片側。リンクの厚さを 10 mm とした値"],
-    ["車輪のモータの外側の端", fmt(motorEnd), `機体の真ん中から。全幅の半分は ${fmt(size.size[1] / 2)}`],
+    ["車輪のモータと、胴体の下の隙間", `<span class="${motorGap < 0 ? "bad" : ""}">${fmt(motorGap)}</span>`, "脚を縮めるほど狭くなる"],
+    ["左右の車輪のモータの間", fmt(2 * motorEnd), "リンクの厚さを 10 mm とした値"],
     ["股のモータの隙間", `<span class="${hipGap < 0 ? "bad" : ""}">${fmt(hipGap)}</span>`, `前後の 2 つの間。左右の間は ${fmt(v("body.size", 1) - 2 * v("motor.hip_size", 1))}（電池などが入る幅）`],
     ["キャスターと床の隙間", fmt(-scene.ground - v("caster.drop")), "まっすぐ立ったとき"],
     ["胴体の下と床の隙間", fmt(v("body.com_height") - v("body.size", 2) / 2 - scene.ground), ""],
@@ -409,7 +410,7 @@ function drawTables(scene, size) {
   $("checks").innerHTML = checks.map((row) => `<tr>${cell(row[0], "")}${cell(row[1])}${cell(row[2], "note")}</tr>`).join("");
   $("cautions").innerHTML = `<ul>
     <li><b>前後の下リンクは、同じ面にある。</b>車輪の軸で重なるので、厚さ ${fmt(LINK_RADIUS * 2)} mm の中で 2 枚に分けるか、二股にする。上リンクと下リンクも、膝で重なる</li>
-    <li><b>車輪のモータは、リンクの外側の面に付けて、車輪の中に入れる。</b>回る面は外側にあるので、車輪の板は外側に置く。タイヤの内側は直径 ${fmt(2 * (v("wheel.radius") - v("wheel.width")))} mm、モータは ${fmt(v("motor.wheel_size"))} mm</li>
+    <li><b>車輪のモータは、リンクの内側の面に付けて、機体の内側へ出す。</b>配線を内側に通すため。回る力は、リンクの穴を通して外側の車輪へ伝える。前後の下リンクの片方をモータに固定し、もう片方は同じ軸のまわりに軸受で回す</li>
     <li><b>車輪がリンクの面から ${fmt((v("track") - v("leg.track")) / 2)} mm 外にある。</b>床からの力で、リンクと膝の軸がねじられる。膝と股の軸受は、これを受けられる幅にする</li>
     <li><b>股のモータは、間が ${fmt(hipGap)} mm しか無い。</b>取り付けの板とねじの場所を先に決める</li>
     <li>軸受、ねじ、配線、電池、基板は、まだ描いていない</li>
