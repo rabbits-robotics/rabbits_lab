@@ -27,9 +27,10 @@ YAW_KP, YAW_KD = 1.0, 0.3  # 向き [Nm/rad]、回る速さ [Nm s/rad]
 class Robot:
     """MuJoCo の機体から状態を読み、目標に合わせてモータへ指令を出す。"""
 
-    def __init__(self, params):
+    def __init__(self, params, model=None):
+        """model を渡すと、それを使う（センサーを足したモデルなど）。省けば、params から作る。"""
         self.params = params
-        self.model = mujoco.MjModel.from_xml_string(wheeled_biped.build_mjcf(params))
+        self.model = model or mujoco.MjModel.from_xml_string(wheeled_biped.build_mjcf(params))
         self.data = mujoco.MjData(self.model)
         self.wheels = [self.data.body(f"{side}_wheel") for side in wheeled_biped.SIDES]
         self.meter = power.PowerMeter(self.model)
