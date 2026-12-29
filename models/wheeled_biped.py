@@ -33,6 +33,8 @@ class WheeledBipedParams:
     panel_mass: float
     panel_radius: float
     panel_height: float
+    panel_side_radius: float
+    panel_side_height: float
     caster_distance: float
     caster_drop: float
     caster_radius: float
@@ -71,11 +73,11 @@ def load_params(path: pathlib.Path = fivebar_leg.CONFIG_PATH) -> WheeledBipedPar
 
 
 SIDES = {"left": 1.0, "right": -1.0}
-PANELS = {"front_left": 45.0, "rear_left": 135.0, "rear_right": 225.0, "front_right": 315.0}  # 上から見た向き [度]
+PANELS = {"front": 0.0, "left": 90.0, "rear": 180.0, "right": 270.0}  # 上から見た向き [度]
 
 
 def panel_bodies(params: WheeledBipedParams) -> str:
-    """四隅のヒットパネルを作る。各 body の原点は面の中心で、x が面の外向き、y が横、z が面に沿って上。"""
+    """前後左右のヒットパネルを作る。各 body の原点は面の中心で、x が面の外向き、y が横、z が面に沿って上。"""
     size, thickness = params.panel_size / 2.0, params.panel_thickness / 2.0
     tilt = math.radians(90.0 - params.panel_angle)  # 面が上を向く角度
     bodies = ""
@@ -83,11 +85,15 @@ def panel_bodies(params: WheeledBipedParams) -> str:
         yaw = math.radians(degrees)
         cos, sin = math.cos(yaw), math.sin(yaw)
         side = f"{-sin} {cos} 0"
+        if name in SIDES:
+            radius, height = params.panel_side_radius, params.panel_side_height
+        else:
+            radius, height = params.panel_radius, params.panel_height
         shape = f'type="box" pos="{-thickness} 0 0" size="{thickness} {size} {size}"'
         # xyaxes は x と y を指定するので、面の外向きと横を渡す。z は自動で上になる
         normal = f"{math.cos(tilt) * cos} {math.cos(tilt) * sin} {math.sin(tilt)}"
         bodies += f"""
-      <body name="{name}_panel" pos="{params.panel_radius * cos} {params.panel_radius * sin} {params.panel_height}"
+      <body name="{name}_panel" pos="{radius * cos} {radius * sin} {height}"
             xyaxes="{normal} {side}">
         <geom name="{name}_panel" {shape} mass="{params.panel_mass}" contype="1" conaffinity="1"/>
         <!-- 表示用 -->

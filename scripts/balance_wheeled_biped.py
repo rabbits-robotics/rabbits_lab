@@ -20,6 +20,7 @@ GRAVITY = 9.81
 CONTROL_DT = 0.005  # 制御の周期 [s]
 STATE_COST = (10.0, 5.0, 50.0, 1.0)  # 位置、速さ、傾き、傾く速さのずれの重み
 TORQUE_COST = 5.0  # 車輪のトルクの重み。大きいほど、力を使わない
+SPEED_RATE = 1.5  # 進む速さの目標を変える速さ [m/s^2]。急に傾いて、キャスターが床に着くのを防ぐ
 YAW_KP, YAW_KD = 1.0, 0.3  # 向き [Nm/rad]、回る速さ [Nm s/rad]
 
 
@@ -169,7 +170,7 @@ SCENES = (
 )
 START_PITCH = 0.15  # 始めの傾き [rad]
 LEG_SPEED = 0.10  # 脚の長さを変える速さ [m/s]
-JUMP_TORQUE = 7.0  # 踏み切るときの、股のモータ 1 つのトルク [Nm]
+JUMP_TORQUE = 6.0  # 踏み切るときの、股のモータ 1 つのトルク [Nm]
 LANDING_LENGTH = 0.115  # 着地の前に伸ばしておく長さ [m]。長すぎると、床に着くまでに伸ばしきれず、電力の山が出る
 AIR_TORQUE = 4.0  # 空中で脚を縮める、伸ばすときの、股のモータ 1 つのトルクの上限 [Nm]。電力の山を抑える
 JUMP_MARGIN = 0.004  # length_jump のこれだけ手前で押すのをやめる [m]。脚は、勢いでそこからさらに伸びる
@@ -205,10 +206,12 @@ def run(robot, on_step=None):
     mujoco.mj_forward(model, data)
     base = model.body("base").id
     lengths = np.full(2, robot.params.leg.ref_length)
+    speed_now = 0.0
     substeps = round(CONTROL_DT / model.opt.timestep)
     results = []
     for name, duration, speed, yaw_rate, length_names, push in SCENES:
         log = []
+        speed_goal = speed
         targets = np.array([getattr(robot.params.leg, key) for key in length_names])
         jump = Jump(robot) if "length_jump" in length_names else None
         for i in range(round(duration / CONTROL_DT)):
@@ -224,7 +227,8 @@ def run(robot, on_step=None):
             else:
                 data.xfrc_applied[base] = 0.0
             robot.move_neck(i * CONTROL_DT if name == "首を振る" else 0.0)
-            now_speed, now_yaw = robot.control(speed, yaw_rate, lengths, use_wheels)
+            speed_now += float(np.clip(speed_goal - speed_now, -SPEED_RATE * CONTROL_DT, SPEED_RATE * CONTROL_DT))
+            now_speed, now_yaw = robot.control(speed_now, yaw_rate, lengths, use_wheels)
             pushing = jump is not None and jump.phase == "push"
             for _ in range(substeps):
                 if pushing:

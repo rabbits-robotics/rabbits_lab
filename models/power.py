@@ -1,10 +1,11 @@
 """モータの消費電力を見積もる。1 つのモータにつき、次の 2 つを足す。
 
 - 出力: トルク × 回る速さ
-- 発熱: 係数 × トルクの 2 乗。止まって支えているだけでも出る
+- 発熱: 一定の分（idle）＋ 係数（loss）× トルクの 2 乗。止まって支えているだけでも出る
 
 ブレーキ側の出力は負になる。戻ってくる電力は当てにせず、モータごとに 0 で止める。
-モータドライバの待機電力、ギアの摩擦、鉄損は入っていない。
+係数は、モータの公式の測定曲線（入力 − 出力）に合わせたので、モータドライバ、ギアの摩擦、鉄損の分も含む。
+ただし、速さによる発熱の変化は入っていない。
 """
 
 import dataclasses
@@ -36,12 +37,13 @@ class PowerMeter:
         # 名前の最後の語（hip、wheel）が種類。係数の無い種類があれば、数え漏らさないようにここで止まる
         self.kinds = [name.split("_")[-1] for name in names]
         self.loss_factors = np.array([motor[f"{kind}_loss"] for kind in self.kinds])
+        self.idle = np.array([motor[f"{kind}_idle"] for kind in self.kinds])
         self.samples = []
 
     def record(self, data: mujoco.MjData) -> None:
         """mj_step の直後に呼ぶ。"""
         output = data.actuator_force * data.actuator_velocity
-        self.samples.append((output, self.loss_factors * data.actuator_force**2))
+        self.samples.append((output, self.idle + self.loss_factors * data.actuator_force**2))
 
     def take(self) -> np.ndarray:
         """ここまでの記録を [時刻, 出力か発熱か, モータ] の並びで返して、記録を空にする。"""
